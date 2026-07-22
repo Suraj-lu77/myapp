@@ -27,7 +27,10 @@ fun TimeMateNavGraph(
         modifier = modifier,
     ) {
         composable(TimeMateDestination.Home.route) {
-            HomeRoute()
+            HomeRoute(
+                onAddTaskClick = { navController.navigate("add_edit_task") },
+                onViewTaskClick = { taskId -> navController.navigate("add_edit_task?taskId=$taskId") },
+            )
         }
         composable(TimeMateDestination.Tasks.route) {
             TasksRoute(
