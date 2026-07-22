@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TimeMate AI</string>
+    <string name="destination_home">Home</string>
+    <string name="destination_tasks">Tasks</string>
+    <string name="destination_calendar">Calendar</string>
+    <string name="destination_statistics">Stats</string>
+    <string name="destination_settings">Settings</string>
+    <string name="destination_ai">AI</string>
+</resources>
