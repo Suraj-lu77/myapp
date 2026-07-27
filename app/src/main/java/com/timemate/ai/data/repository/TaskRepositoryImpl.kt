@@ -21,14 +21,14 @@ class TaskRepositoryImpl @Inject constructor(
     override fun getTodaysTasks(todayDate: String): Flow<List<Task>> =
         taskDao.getTodaysTasks(todayDate).map { tasks -> tasks.map(TaskEntity::toDomain) }
 
-    override fun getFocusTask(): Flow<Task?> =
-        taskDao.getFocusTask().map { task -> task?.toDomain() }
-
     override fun getTasksByPriority(priority: Priority): Flow<List<Task>> =
         taskDao.getTasksByPriority(priority).map { tasks -> tasks.map(TaskEntity::toDomain) }
 
     override suspend fun insertTask(task: Task) =
         taskDao.insertTask(task.toEntity())
+
+    override suspend fun insertTaskIfNotExists(task: Task) =
+        taskDao.insertTaskIfNotExists(task.toEntity())
 
     override suspend fun updateTask(task: Task) =
         taskDao.updateTask(task.toEntity())
@@ -36,8 +36,8 @@ class TaskRepositoryImpl @Inject constructor(
     override suspend fun deleteTask(task: Task) =
         taskDao.deleteTask(task.toEntity())
 
-    override suspend fun clearFocusFromOtherTasks(excludeTaskId: String) =
-        taskDao.clearFocusFromOtherTasks(excludeTaskId)
+    override suspend fun getOccurrencesByParentId(parentTaskId: String): List<Task> =
+        taskDao.getOccurrencesByParentId(parentTaskId).map(TaskEntity::toDomain)
 }
 
 private fun TaskEntity.toDomain(): Task =
@@ -47,15 +47,17 @@ private fun TaskEntity.toDomain(): Task =
         description = description,
         category = category,
         priority = priority,
-        focusTask = focusTask,
         dueDate = dueDate,
         dueTime = dueTime,
         estimatedDuration = estimatedDuration,
         repeatType = repeatType,
+        repeatEndDate = repeatEndDate,
+        isTemplate = isTemplate,
+        parentTaskId = parentTaskId,
         trackStreak = trackStreak,
         completed = completed,
         createdAt = createdAt,
-        reminderEnabled = reminderEnabled,
+        reminderAt = reminderAt,
     )
 
 private fun Task.toEntity(): TaskEntity =
@@ -65,13 +67,15 @@ private fun Task.toEntity(): TaskEntity =
         description = description.trim(),
         category = category.trim(),
         priority = priority,
-        focusTask = focusTask,
         dueDate = dueDate,
         dueTime = dueTime,
         estimatedDuration = estimatedDuration,
         repeatType = repeatType,
+        repeatEndDate = repeatEndDate,
+        isTemplate = isTemplate,
+        parentTaskId = parentTaskId,
         trackStreak = trackStreak,
         completed = completed,
         createdAt = createdAt,
-        reminderEnabled = reminderEnabled,
+        reminderAt = reminderAt,
     )

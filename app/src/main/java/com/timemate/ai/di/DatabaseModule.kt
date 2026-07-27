@@ -3,6 +3,7 @@ package com.timemate.ai.di
 import android.content.Context
 import androidx.room.Room
 import com.timemate.ai.data.local.TimeMateDatabase
+import com.timemate.ai.data.local.dao.StreakDao
 import com.timemate.ai.data.local.dao.TaskDao
 import dagger.Module
 import dagger.Provides
@@ -33,4 +34,7 @@ object DatabaseModule {
 
     @Provides
     fun provideTaskDao(database: TimeMateDatabase): TaskDao = database.taskDao()
+
+    @Provides
+    fun provideStreakDao(database: TimeMateDatabase): StreakDao = database.streakDao()
 }

@@ -1,7 +1,15 @@
 package com.timemate.ai.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -17,7 +25,6 @@ import com.timemate.ai.ui.components.TimeMateBottomNavigationBar
 @Composable
 fun TimeMateApp(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
-    val destinations = TimeMateDestination.entries.toList()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: TimeMateDestination.Home.route
 
@@ -26,7 +33,6 @@ fun TimeMateApp(modifier: Modifier = Modifier) {
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             TimeMateBottomNavigationBar(
-                destinations = destinations,
                 currentRoute = currentRoute,
                 onDestinationClick = { destination ->
                     if (currentRoute != destination.route) {
@@ -41,6 +47,21 @@ fun TimeMateApp(modifier: Modifier = Modifier) {
                 },
             )
         },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { navController.navigate("add_edit_task") },
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.offset(y = 16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Add Task",
+                )
+            }
+        },
+        floatingActionButtonPosition = FabPosition.Center,
     ) { innerPadding ->
         TimeMateNavGraph(
             navController = navController,

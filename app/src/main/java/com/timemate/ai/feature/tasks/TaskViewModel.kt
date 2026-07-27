@@ -2,9 +2,11 @@ package com.timemate.ai.feature.tasks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.timemate.ai.data.repository.RecurringTaskManager
 import com.timemate.ai.domain.model.Priority
 import com.timemate.ai.domain.model.Task
 import com.timemate.ai.domain.repository.TaskRepository
+import com.timemate.ai.notification.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,12 +14,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class TaskViewModel @Inject constructor(
     private val taskRepository: TaskRepository,
+    private val reminderScheduler: ReminderScheduler,
+    private val recurringTaskManager: RecurringTaskManager,
 ) : ViewModel() {
 
     private val _searchQuery = MutableStateFlow("")
@@ -25,16 +30,17 @@ class TaskViewModel @Inject constructor(
     private val _selectedSort = MutableStateFlow(TaskSort.NEWEST)
 
     val uiState: StateFlow<TaskUiState> = combine(
-        taskRepository.getAllTasks(),
+        // Exclude template tasks from the Tasks screen — users only manage occurrences & one-off tasks
+        taskRepository.getAllTasks().map { tasks -> tasks.filter { !it.isTemplate } },
         _searchQuery,
         _selectedFilter,
         _selectedSort
-    ) { allTasks, query, filter, sort ->
+    ) { visibleTasks, query, filter, sort ->
         // 1. Filter by Search Query
         var filteredTasks = if (query.isBlank()) {
-            allTasks
+            visibleTasks
         } else {
-            allTasks.filter { it.title.contains(query, ignoreCase = true) }
+            visibleTasks.filter { it.title.contains(query, ignoreCase = true) }
         }
 
         // 2. Filter by Category / Status / Priority
@@ -104,23 +110,27 @@ class TaskViewModel @Inject constructor(
 
     fun toggleTaskCompletion(task: Task) {
         viewModelScope.launch {
-            taskRepository.updateTask(task.copy(completed = !task.completed))
-        }
-    }
+            val updatedTask = task.copy(completed = !task.completed)
+            taskRepository.updateTask(updatedTask)
 
-    fun toggleTaskFocus(task: Task) {
-        viewModelScope.launch {
-            val newFocus = !task.focusTask
-            if (newFocus) {
-                taskRepository.clearFocusFromOtherTasks(task.id)
+            if (updatedTask.completed) {
+                reminderScheduler.cancelReminder(task.id)
+                // If it's a recurring occurrence, schedule the next one
+                if (task.parentTaskId != null) {
+                    recurringTaskManager.onOccurrenceCompleted(updatedTask)
+                }
+            } else {
+                if (updatedTask.reminderAt != null && updatedTask.reminderAt > System.currentTimeMillis()) {
+                    reminderScheduler.scheduleReminder(updatedTask)
+                }
             }
-            taskRepository.updateTask(task.copy(focusTask = newFocus))
         }
     }
 
     fun deleteTask(task: Task) {
         viewModelScope.launch {
             taskRepository.deleteTask(task)
+            reminderScheduler.cancelReminder(task.id)
         }
     }
 }

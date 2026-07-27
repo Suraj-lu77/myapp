@@ -17,9 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -49,7 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.timemate.ai.domain.model.Priority
 import com.timemate.ai.domain.model.RepeatType
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
+
 
 @Composable
 fun AddEditTaskRoute(
@@ -93,9 +97,9 @@ fun AddEditTaskScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
-    // Setup Date Picker
+    // Setup Task Due Date Picker
     val calendar = Calendar.getInstance()
-    val datePickerDialog = remember {
+    val dueDatePickerDialog = remember {
         DatePickerDialog(
             context,
             { _, year, month, dayOfMonth ->
@@ -108,8 +112,8 @@ fun AddEditTaskScreen(
         )
     }
 
-    // Setup Time Picker
-    val timePickerDialog = remember {
+    // Setup Task Due Time Picker
+    val dueTimePickerDialog = remember {
         TimePickerDialog(
             context,
             { _, hourOfDay, minute ->
@@ -119,6 +123,48 @@ fun AddEditTaskScreen(
             calendar.get(Calendar.HOUR_OF_DAY),
             calendar.get(Calendar.MINUTE),
             true
+        )
+    }
+
+    // Setup Reminder Date Picker
+    val reminderDatePickerDialog = remember {
+        DatePickerDialog(
+            context,
+            { _, year, month, dayOfMonth ->
+                val formattedDate = String.format("%04d-%02d-%02d", year, month + 1, dayOfMonth)
+                viewModel.onReminderDateChange(formattedDate)
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    // Setup Reminder Time Picker
+    val reminderTimePickerDialog = remember {
+        TimePickerDialog(
+            context,
+            { _, hourOfDay, minute ->
+                val formattedTime = String.format("%02d:%02d", hourOfDay, minute)
+                viewModel.onReminderTimeChange(formattedTime)
+            },
+            calendar.get(Calendar.HOUR_OF_DAY),
+            calendar.get(Calendar.MINUTE),
+            true
+        )
+    }
+
+    // Setup Repeat End Date Picker
+    val repeatEndDatePickerDialog = remember {
+        DatePickerDialog(
+            context,
+            { _, year, month, dayOfMonth ->
+                val formattedDate = String.format("%04d-%02d-%02d", year, month + 1, dayOfMonth)
+                viewModel.onRepeatEndDateChange(formattedDate)
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
         )
     }
 
@@ -134,7 +180,10 @@ fun AddEditTaskScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
                     }
                 }
             )
@@ -248,7 +297,7 @@ fun AddEditTaskScreen(
             ) {
                 // Due Date
                 OutlinedButton(
-                    onClick = { datePickerDialog.show() },
+                    onClick = { dueDatePickerDialog.show() },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
@@ -273,7 +322,7 @@ fun AddEditTaskScreen(
 
                 // Due Time
                 OutlinedButton(
-                    onClick = { timePickerDialog.show() },
+                    onClick = { dueTimePickerDialog.show() },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
@@ -326,9 +375,40 @@ fun AddEditTaskScreen(
                         )
                     }
                 }
+
+                // Repeat End Date — only shown when a repeat type is active
+                if (viewModel.repeatType != RepeatType.NONE) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Ends on",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = { repeatEndDatePickerDialog.show() },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
+                            Text(text = viewModel.repeatEndDate ?: "No end date")
+                        }
+                        if (viewModel.repeatEndDate != null) {
+                            IconButton(onClick = { viewModel.onRepeatEndDateChange(null) }) {
+                                Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear end date")
+                            }
+                        }
+                    }
+                }
             }
 
-            // Configuration toggles inside a polished Card container
+            // Configuration toggles inside a polished Card container (Reminders and Streak only)
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -339,44 +419,85 @@ fun AddEditTaskScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Focus Task
+                    // Reminder Switch Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Focus Task", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Make this your active primary task. Removes focus from previous task.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
                             )
-                        }
-                        Switch(
-                            checked = viewModel.focusTask,
-                            onCheckedChange = viewModel::onFocusTaskToggle
-                        )
-                    }
-
-                    // Reminder
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Reminder", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Get notified on due date and time.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column {
+                                Text(
+                                    text = "🔔 Reminder",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Get notified at custom alert time.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         Switch(
                             checked = viewModel.reminderEnabled,
                             onCheckedChange = viewModel::onReminderToggle
                         )
+                    }
+
+                    // Redesigned Custom Reminder Date & Time Pickers
+                    if (viewModel.reminderEnabled) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { reminderDatePickerDialog.show() },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(text = viewModel.reminderDate ?: "Select Date")
+                                }
+                                OutlinedButton(
+                                    onClick = { reminderTimePickerDialog.show() },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(text = viewModel.reminderTime ?: "Select Time")
+                                }
+                            }
+
+                            // Dynamic Alarm Preview and Validation Feedback
+                            if (viewModel.reminderError != null) {
+                                Text(
+                                    text = viewModel.reminderError ?: "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            } else if (viewModel.reminderDate != null && viewModel.reminderTime != null) {
+                                // Friendly readable date preview
+                                val previewText = "Reminder set for: ${viewModel.reminderDate} at ${viewModel.reminderTime}"
+                                Text(
+                                    text = previewText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
 
                     // Track Streak

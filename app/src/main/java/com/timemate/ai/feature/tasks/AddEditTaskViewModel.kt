@@ -9,7 +9,12 @@ import com.timemate.ai.domain.model.Priority
 import com.timemate.ai.domain.model.RepeatType
 import com.timemate.ai.domain.model.Task
 import com.timemate.ai.domain.repository.TaskRepository
+import com.timemate.ai.notification.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,6 +25,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class AddEditTaskViewModel @Inject constructor(
     private val taskRepository: TaskRepository,
+    private val reminderScheduler: ReminderScheduler,
 ) : ViewModel() {
 
     var title by mutableStateOf("")
@@ -46,13 +52,20 @@ class AddEditTaskViewModel @Inject constructor(
     var repeatType by mutableStateOf(RepeatType.NONE)
         private set
 
+    /** End date for recurring tasks. Null means the series never ends (until manually deleted). */
+    var repeatEndDate by mutableStateOf<String?>(null)
+        private set
+
     var reminderEnabled by mutableStateOf(false)
         private set
 
-    var trackStreak by mutableStateOf(false)
+    var reminderDate by mutableStateOf<String?>(null)
         private set
 
-    var focusTask by mutableStateOf(false)
+    var reminderTime by mutableStateOf<String?>(null)
+        private set
+
+    var trackStreak by mutableStateOf(false)
         private set
 
     var isEditMode by mutableStateOf(false)
@@ -61,9 +74,14 @@ class AddEditTaskViewModel @Inject constructor(
     var titleError by mutableStateOf<String?>(null)
         private set
 
+    var reminderError by mutableStateOf<String?>(null)
+        private set
+
     private var currentTaskId: String? = null
     private var isCompleted: Boolean = false
     private var createdAt: Long = System.currentTimeMillis()
+    private var existingIsTemplate: Boolean = false
+    private var existingParentTaskId: String? = null
 
     private val _eventFlow = MutableSharedFlow<UiEvent>()
     val eventFlow = _eventFlow.asSharedFlow()
@@ -88,11 +106,26 @@ class AddEditTaskViewModel @Inject constructor(
                 dueDate = task.dueDate
                 dueTime = task.dueTime
                 repeatType = task.repeatType
-                reminderEnabled = task.reminderEnabled
+                repeatEndDate = task.repeatEndDate
                 trackStreak = task.trackStreak
-                focusTask = task.focusTask
                 isCompleted = task.completed
                 createdAt = task.createdAt
+                existingIsTemplate = task.isTemplate
+                existingParentTaskId = task.parentTaskId
+
+                val remAt = task.reminderAt
+                if (remAt != null) {
+                    reminderEnabled = true
+                    val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                    val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
+                    val dateObj = Date(remAt)
+                    reminderDate = sdfDate.format(dateObj)
+                    reminderTime = sdfTime.format(dateObj)
+                } else {
+                    reminderEnabled = false
+                    reminderDate = null
+                    reminderTime = null
+                }
             }
         }
     }
@@ -117,7 +150,6 @@ class AddEditTaskViewModel @Inject constructor(
     }
 
     fun onEstimatedDurationChange(newDuration: String) {
-        // Only allow numeric input
         if (newDuration.all { it.isDigit() }) {
             estimatedDuration = newDuration
         }
@@ -133,18 +165,76 @@ class AddEditTaskViewModel @Inject constructor(
 
     fun onRepeatTypeChange(newRepeat: RepeatType) {
         repeatType = newRepeat
+        // Clear repeat end date when switching back to NONE
+        if (newRepeat == RepeatType.NONE) {
+            repeatEndDate = null
+        }
+    }
+
+    fun onRepeatEndDateChange(newDate: String?) {
+        repeatEndDate = newDate
     }
 
     fun onReminderToggle(newVal: Boolean) {
         reminderEnabled = newVal
+        if (newVal) {
+            // Set defaults to current date and time if empty
+            val cal = Calendar.getInstance()
+            val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+            val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
+            if (reminderDate == null) {
+                reminderDate = sdfDate.format(cal.time)
+            }
+            if (reminderTime == null) {
+                // Default to +30 minutes in future to prevent past reminder error initially
+                cal.add(Calendar.MINUTE, 30)
+                reminderTime = sdfTime.format(cal.time)
+            }
+        } else {
+            reminderError = null
+        }
+    }
+
+    fun onReminderDateChange(newDate: String?) {
+        reminderDate = newDate
+        validateReminder()
+    }
+
+    fun onReminderTimeChange(newTime: String?) {
+        reminderTime = newTime
+        validateReminder()
     }
 
     fun onTrackStreakToggle(newVal: Boolean) {
         trackStreak = newVal
     }
 
-    fun onFocusTaskToggle(newVal: Boolean) {
-        focusTask = newVal
+    private fun validateReminder(): Long? {
+        if (!reminderEnabled) {
+            reminderError = null
+            return null
+        }
+        val rDate = reminderDate
+        val rTime = reminderTime
+        if (rDate == null || rTime == null) {
+            reminderError = "Please select reminder date and time"
+            return null
+        }
+        try {
+            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+            val dateObj = sdf.parse("$rDate $rTime")
+            if (dateObj != null) {
+                if (dateObj.time <= System.currentTimeMillis()) {
+                    reminderError = "Reminder cannot be set in the past"
+                    return null
+                }
+                reminderError = null
+                return dateObj.time
+            }
+        } catch (e: Exception) {
+            reminderError = "Invalid date or time format"
+        }
+        return null
     }
 
     fun saveTask() {
@@ -153,10 +243,18 @@ class AddEditTaskViewModel @Inject constructor(
             return
         }
 
+        val parsedReminderAt = validateReminder()
+        if (reminderEnabled && parsedReminderAt == null) {
+            return // Prevent saving if reminder validation failed
+        }
+
         viewModelScope.launch {
             try {
                 val taskId = currentTaskId ?: UUID.randomUUID().toString()
                 val durationInt = estimatedDuration.toIntOrNull() ?: 0
+
+                // A task is a template when it has a repeat type and is not already an occurrence
+                val taskIsTemplate = repeatType != RepeatType.NONE && existingParentTaskId == null
 
                 val task = Task(
                     id = taskId,
@@ -164,25 +262,30 @@ class AddEditTaskViewModel @Inject constructor(
                     description = description.trim(),
                     category = category.trim(),
                     priority = priority,
-                    focusTask = focusTask,
                     dueDate = dueDate,
                     dueTime = dueTime,
                     estimatedDuration = durationInt,
                     repeatType = repeatType,
+                    repeatEndDate = if (taskIsTemplate) repeatEndDate else null,
+                    isTemplate = taskIsTemplate,
+                    parentTaskId = existingParentTaskId,
                     trackStreak = trackStreak,
                     completed = isCompleted,
                     createdAt = if (isEditMode) createdAt else System.currentTimeMillis(),
-                    reminderEnabled = reminderEnabled,
+                    reminderAt = parsedReminderAt,
                 )
-
-                if (focusTask) {
-                    taskRepository.clearFocusFromOtherTasks(taskId)
-                }
 
                 if (isEditMode) {
                     taskRepository.updateTask(task)
                 } else {
                     taskRepository.insertTask(task)
+                }
+
+                // Handle system reminder alarms setup
+                if (task.reminderAt != null && !task.completed) {
+                    reminderScheduler.scheduleReminder(task)
+                } else {
+                    reminderScheduler.cancelReminder(task.id)
                 }
 
                 _eventFlow.emit(UiEvent.SaveSuccess)

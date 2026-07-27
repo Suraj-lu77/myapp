@@ -11,15 +11,17 @@ interface TaskRepository {
 
     fun getTodaysTasks(todayDate: String): Flow<List<Task>>
 
-    fun getFocusTask(): Flow<Task?>
-
     fun getTasksByPriority(priority: Priority): Flow<List<Task>>
 
     suspend fun insertTask(task: Task)
+
+    /** Inserts the task only if no row with the same ID exists. Safe for idempotent occurrence generation. */
+    suspend fun insertTaskIfNotExists(task: Task)
 
     suspend fun updateTask(task: Task)
 
     suspend fun deleteTask(task: Task)
 
-    suspend fun clearFocusFromOtherTasks(excludeTaskId: String)
+    /** Returns all occurrence tasks that belong to the given template task ID. */
+    suspend fun getOccurrencesByParentId(parentTaskId: String): List<Task>
 }

@@ -31,10 +31,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -74,7 +72,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.timemate.ai.domain.model.Priority
 import com.timemate.ai.domain.model.Task
-import com.timemate.ai.ui.components.TimeMatePlaceholderScreen
 
 @Composable
 fun TasksRoute(
@@ -89,7 +86,6 @@ fun TasksRoute(
         onAddTaskClick = onAddTaskClick,
         onEditTaskClick = onEditTaskClick,
         onToggleCompletion = viewModel::toggleTaskCompletion,
-        onToggleFocus = viewModel::toggleTaskFocus,
         onDeleteTask = viewModel::deleteTask,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onFilterSelect = viewModel::onFilterSelect,
@@ -104,7 +100,6 @@ fun TasksScreen(
     onAddTaskClick: () -> Unit,
     onEditTaskClick: (String) -> Unit,
     onToggleCompletion: (Task) -> Unit,
-    onToggleFocus: (Task) -> Unit,
     onDeleteTask: (Task) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onFilterSelect: (TaskFilter) -> Unit,
@@ -161,15 +156,6 @@ fun TasksScreen(
                     }
                 }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddTaskClick,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Add Task")
-            }
         }
     ) { paddingValues ->
         Column(
@@ -237,7 +223,6 @@ fun TasksScreen(
                     Text("Loading tasks...", style = MaterialTheme.typography.bodyLarge)
                 }
             } else if (uiState.tasks.isEmpty()) {
-                // Polished Empty State UI
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -269,19 +254,22 @@ fun TasksScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "No tasks found matching your filters. Create a new task to get started on your goals.",
+                        text = "No tasks found matching your filters. Add a new task to get started.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(onClick = onAddTaskClick) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Add Task")
-                    }
                 }
             } else {
+                // Group tasks dynamically
+                val today = java.time.LocalDate.now()
+                val todayStr = today.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE)
+                val tomorrowStr = today.plusDays(1).format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE)
+
+                val todayTasks = uiState.tasks.filter { it.dueDate == todayStr }
+                val tomorrowTasks = uiState.tasks.filter { it.dueDate == tomorrowStr }
+                val upcomingTasks = uiState.tasks.filter { it.dueDate != todayStr && it.dueDate != tomorrowStr }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -289,19 +277,66 @@ fun TasksScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(
-                        items = uiState.tasks,
-                        key = { it.id }
-                    ) { task ->
-                        TaskCard(
-                            task = task,
-                            onClick = { onEditTaskClick(task.id) },
-                            onToggleCompletion = { onToggleCompletion(task) },
-                            onToggleFocus = { onToggleFocus(task) },
-                            onDeleteClick = { taskToDelete = task }
-                        )
+                    if (todayTasks.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Today",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                        items(items = todayTasks, key = { it.id }) { task ->
+                            TaskCard(
+                                task = task,
+                                onClick = { onEditTaskClick(task.id) },
+                                onToggleCompletion = { onToggleCompletion(task) },
+                                onDeleteClick = { taskToDelete = task }
+                            )
+                        }
                     }
-                    // Bottom padding to ensure FAB doesn't cover content
+
+                    if (tomorrowTasks.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Tomorrow",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                        items(items = tomorrowTasks, key = { it.id }) { task ->
+                            TaskCard(
+                                task = task,
+                                onClick = { onEditTaskClick(task.id) },
+                                onToggleCompletion = { onToggleCompletion(task) },
+                                onDeleteClick = { taskToDelete = task }
+                            )
+                        }
+                    }
+
+                    if (upcomingTasks.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Upcoming",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                        items(items = upcomingTasks, key = { it.id }) { task ->
+                            TaskCard(
+                                task = task,
+                                onClick = { onEditTaskClick(task.id) },
+                                onToggleCompletion = { onToggleCompletion(task) },
+                                onDeleteClick = { taskToDelete = task }
+                            )
+                        }
+                    }
+
                     item {
                         Spacer(modifier = Modifier.height(80.dp))
                     }
@@ -341,28 +376,18 @@ fun TaskCard(
     task: Task,
     onClick: () -> Unit,
     onToggleCompletion: () -> Unit,
-    onToggleFocus: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Smooth transition animations for completion states
     val alphaAnim by animateFloatAsState(
         targetValue = if (task.completed) 0.6f else 1f,
         label = "TaskCardAlpha"
     )
 
-    // Distinct background/border if it is the Focus Task
-    val cardBorder = if (task.focusTask && !task.completed) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    }
+    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    val cardColor = MaterialTheme.colorScheme.surface
 
-    val cardColor = if (task.focusTask && !task.completed) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val isOverdue = task.reminderAt != null && task.reminderAt < System.currentTimeMillis() && !task.completed
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -377,7 +402,6 @@ fun TaskCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Title + Checkbox + Focus + Delete
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -402,15 +426,6 @@ fun TaskCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Focus Task Toggle Button
-                IconButton(onClick = onToggleFocus) {
-                    Icon(
-                        imageVector = if (task.focusTask) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                        contentDescription = "Focus Task",
-                        tint = if (task.focusTask) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
                 // Delete Button
                 IconButton(onClick = onDeleteClick) {
                     Icon(
@@ -421,7 +436,7 @@ fun TaskCard(
                 }
             }
 
-            // Description (max 2 lines)
+            // Description
             if (task.description.isNotBlank()) {
                 Text(
                     text = task.description,
@@ -433,7 +448,7 @@ fun TaskCard(
                 )
             }
 
-            // Meta Info (Category Chip, Priority Chip, Duration, Due Date)
+            // Meta badges
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -441,6 +456,32 @@ fun TaskCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                // Overdue status badge
+                if (isOverdue) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Overdue",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 // Category Chip
                 if (task.category.isNotBlank()) {
                     Surface(

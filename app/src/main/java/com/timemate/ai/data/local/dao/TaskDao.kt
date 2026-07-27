@@ -15,6 +15,10 @@ interface TaskDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTask(task: TaskEntity)
 
+    /** Inserts only if no row with the same primary key exists. Used for idempotent occurrence insertion. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTaskIfNotExists(task: TaskEntity)
+
     @Update
     suspend fun updateTask(task: TaskEntity)
 
@@ -42,12 +46,10 @@ interface TaskDao {
     )
     fun getTodaysTasks(todayDate: String): Flow<List<TaskEntity>>
 
-    @Query("SELECT * FROM tasks WHERE focusTask = 1 AND completed = 0 LIMIT 1")
-    fun getFocusTask(): Flow<TaskEntity?>
-
     @Query("SELECT * FROM tasks WHERE priority = :priority ORDER BY dueDate ASC, dueTime ASC")
     fun getTasksByPriority(priority: Priority): Flow<List<TaskEntity>>
 
-    @Query("UPDATE tasks SET focusTask = 0 WHERE id != :excludeTaskId")
-    suspend fun clearFocusFromOtherTasks(excludeTaskId: String)
+    /** Returns all occurrence tasks that belong to the given template. */
+    @Query("SELECT * FROM tasks WHERE parentTaskId = :parentTaskId ORDER BY dueDate ASC")
+    suspend fun getOccurrencesByParentId(parentTaskId: String): List<TaskEntity>
 }
